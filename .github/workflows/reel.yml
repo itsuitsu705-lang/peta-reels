@@ -1,8 +1,12 @@
 name: daily-reel
 # 毎日 13:30（日本時間）にその日のリール動画を作って reels/ に保存する
+# GitHubの予定実行は数時間遅れることがあるので、15:17・16:43・18:07にも動かす（できていれば何もしない）
 on:
   schedule:
     - cron: '30 4 * * *'
+    - cron: '17 6 * * *'
+    - cron: '43 7 * * *'
+    - cron: '7 9 * * *'
   workflow_dispatch:
     inputs:
       date:
