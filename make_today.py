@@ -20,6 +20,8 @@ def get(url, tries=4):
 
 def main():
     date = os.environ.get('REEL_DATE') or datetime.datetime.now(JST).strftime('%Y-%m-%d')
+    if not os.environ.get('REEL_DATE') and (HERE / 'reels' / f'{date}.mp4').exists():   # 1日に何回か動くので、できていれば何もしない
+        print('今日の動画はもうできています', date); return
     info = get(f'{GAS}?action=reel&date={date}').json()
     print(json.dumps({k: v for k, v in info.items() if k != 'urls'}, ensure_ascii=False))
     if not info.get('ok'): sys.exit('GASから素材をもらえませんでした')
