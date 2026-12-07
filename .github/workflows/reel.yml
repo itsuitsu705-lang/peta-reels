@@ -1,12 +1,10 @@
 name: daily-reel
-# 毎日 13:30（日本時間）にその日のリール動画を作って reels/ に保存する
-# GitHubの予定実行は数時間遅れることがあるので、15:17・16:43・18:07にも動かす（できていれば何もしない）
+# その日のリール動画を作って reels/ に保存する（20時の投稿に使う）
+# GitHubの予定実行は何時間も遅れたり飛ばされたりするので、1時間ごとに起動し、
+# 今日（日本時間）の動画がまだないときだけ作る。できていればすぐ終わる。
 on:
   schedule:
-    - cron: '30 4 * * *'
-    - cron: '17 6 * * *'
-    - cron: '43 7 * * *'
-    - cron: '7 9 * * *'
+    - cron: '23 * * * *'
   workflow_dispatch:
     inputs:
       date:
@@ -21,20 +19,33 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: 今日の動画があるか確認
+        id: check
+        run: |
+          d=$(TZ=Asia/Tokyo date +%F)
+          if [ -z "${{ github.event.inputs.date }}" ] && [ -f "reels/$d.mp4" ]; then
+            echo "今日（$d）の動画はもうできています"; echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: 準備
+        if: steps.check.outputs.skip != 'true'
         timeout-minutes: 8
         run: |
           pip install -q numpy pillow scipy requests imageio-ffmpeg
           sudo ln -sf "$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg
           ffmpeg -version | head -1
       - name: 動画を作る
+        if: steps.check.outputs.skip != 'true'
         env:
           REEL_DATE: ${{ github.event.inputs.date }}
         run: python make_today.py
       - name: 保存する
+        if: steps.check.outputs.skip != 'true'
         run: |
           git config user.name "peta-reel-bot"
           git config user.email "peta-reel-bot@users.noreply.github.com"
           git add -A reels
           git diff --cached --quiet || git commit -m "reel $(date -u +%F)"
+          git pull --rebase -q || true
           git push
