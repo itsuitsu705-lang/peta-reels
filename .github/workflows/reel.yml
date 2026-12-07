@@ -2,6 +2,7 @@ name: daily-reel
 # その日のリール動画を作って reels/ に保存する（20時の投稿に使う）
 # GitHubの予定実行は何時間も遅れたり飛ばされたりするので、1時間ごとに起動し、
 # 今日（日本時間）の動画がまだないときだけ作る。できていればすぐ終わる。
+# 12:15より前は作らない（12時のThreads投稿で受付ボットが「今日の投稿」を決めてから、その画像で作るため）。
 on:
   schedule:
     - cron: '23 * * * *'
@@ -22,9 +23,11 @@ jobs:
       - name: 今日の動画があるか確認
         id: check
         run: |
-          d=$(TZ=Asia/Tokyo date +%F)
+          d=$(TZ=Asia/Tokyo date +%F); hm=$(TZ=Asia/Tokyo date +%H%M)
           if [ -z "${{ github.event.inputs.date }}" ] && [ -f "reels/$d.mp4" ]; then
             echo "今日（$d）の動画はもうできています"; echo "skip=true" >> "$GITHUB_OUTPUT"
+          elif [ -z "${{ github.event.inputs.date }}" ] && [ "$((10#$hm))" -lt 1215 ]; then
+            echo "まだ12:15前なので作りません（$hm）"; echo "skip=true" >> "$GITHUB_OUTPUT"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
