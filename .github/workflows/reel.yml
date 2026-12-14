@@ -1,15 +1,15 @@
 name: daily-reel
-# その日のリール動画を作って reels/ に保存する（20時の投稿に使う）
-# GitHubの予定実行は何時間も遅れたり飛ばされたりするので、1時間ごとに起動し、
-# 今日（日本時間）の動画がまだないときだけ作る。できていればすぐ終わる。
-# 12:15より前は作らない（12時のThreads投稿で受付ボットが「今日の投稿」を決めてから、その画像で作るため）。
+# リール動画を作って reels/ に保存する（毎日20時の投稿に使う）
+# GitHubの予定実行は遅れたり飛ばされたりして1日に1〜2回しか動かない日があるので、
+# 1時間ごとに起動し、「今日」と「明日」の動画のうち、まだないものを作る。
+# 明日の分は、受付ボットが前の晩（21:30以降）に明日の投稿を決めてから作れるようになる。
 on:
   schedule:
     - cron: '23 * * * *'
   workflow_dispatch:
     inputs:
       date:
-        description: '作る日付（例 2026-10-27）。空なら今日'
+        description: '作る日付（例 2026-10-27）。空なら今日と明日のうち、まだない方'
         required: false
 permissions:
   contents: write
@@ -17,20 +17,21 @@ concurrency: reel
 jobs:
   reel:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: 今日の動画があるか確認
+      - name: 作る日を決める
         id: check
         run: |
-          d=$(TZ=Asia/Tokyo date +%F); hm=$(TZ=Asia/Tokyo date +%H%M)
-          if [ -z "${{ github.event.inputs.date }}" ] && [ -f "reels/$d.mp4" ]; then
-            echo "今日（$d）の動画はもうできています"; echo "skip=true" >> "$GITHUB_OUTPUT"
-          elif [ -z "${{ github.event.inputs.date }}" ] && [ "$((10#$hm))" -lt 1215 ]; then
-            echo "まだ12:15前なので作りません（$hm）"; echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
+          today=$(TZ=Asia/Tokyo date +%F); tmr=$(TZ=Asia/Tokyo date -d tomorrow +%F)
+          days="${{ github.event.inputs.date }}"
+          if [ -z "$days" ]; then
+            [ -f "reels/$today.mp4" ] || days="$today"
+            [ -f "reels/$tmr.mp4" ] || days="$days $tmr"
           fi
+          days=$(echo $days)
+          echo "days=$days" >> "$GITHUB_OUTPUT"
+          if [ -z "$days" ]; then echo "今日・明日の動画はできています"; echo "skip=true" >> "$GITHUB_OUTPUT"; else echo "作る日：$days"; echo "skip=false" >> "$GITHUB_OUTPUT"; fi
       - name: 準備
         if: steps.check.outputs.skip != 'true'
         timeout-minutes: 8
@@ -40,9 +41,10 @@ jobs:
           ffmpeg -version | head -1
       - name: 動画を作る
         if: steps.check.outputs.skip != 'true'
-        env:
-          REEL_DATE: ${{ github.event.inputs.date }}
-        run: python make_today.py
+        run: |
+          for d in ${{ steps.check.outputs.days }}; do
+            REEL_DATE=$d python make_today.py || echo "$d の動画はまだ作れません（受付ボットが投稿を決める前）"
+          done
       - name: 保存する
         if: steps.check.outputs.skip != 'true'
         run: |
